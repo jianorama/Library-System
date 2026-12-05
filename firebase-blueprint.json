@@ -1,0 +1,408 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated library system user account with role assignment.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the user."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Display name of the user."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 180,
+          "description": "Verified email address of the user."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["librarian", "student"],
+          "description": "Access role within the library system."
+        },
+        "studentId": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9\\-]+$",
+          "description": "Institutional student ID number for student identification."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was last updated."
+        }
+      },
+      "required": ["uid", "name", "email", "role", "createdAt", "updatedAt"]
+    },
+    "Book": {
+      "title": "Book",
+      "description": "Library book catalog record with copy counts and availability status.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "Title of the book."
+        },
+        "author": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "description": "Author or authors of the book."
+        },
+        "category": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60,
+          "description": "Academic subject category (preset or custom)."
+        },
+        "isbn": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 20,
+          "pattern": "^[0-9Xx\\-]+$",
+          "description": "ISBN-10 or ISBN-13 identifier."
+        },
+        "copies": {
+          "type": "integer",
+          "description": "Total copies owned by the library (1-500)."
+        },
+        "availableCopies": {
+          "type": "integer",
+          "description": "Currently available copies for borrowing (0-500)."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["available", "borrowed"],
+          "description": "Derived availability status based on availableCopies."
+        },
+        "shelfLocation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Shelf call number or rack location."
+        },
+        "publishedYear": {
+          "type": "integer",
+          "description": "Year of publication."
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the librarian who added the book."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": [
+        "title",
+        "author",
+        "category",
+        "isbn",
+        "copies",
+        "availableCopies",
+        "status",
+        "shelfLocation",
+        "publishedYear",
+        "createdBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Borrower": {
+      "title": "Borrower",
+      "description": "Registered library borrower (student or faculty member).",
+      "type": "object",
+      "properties": {
+        "studentId": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9\\-]+$",
+          "description": "Institutional student or employee ID number."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120,
+          "description": "Full name of the borrower."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 5,
+          "maxLength": 180,
+          "description": "Borrower email address used to match own loan records."
+        },
+        "course": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "Academic program and year level (e.g., BSIT 3A)."
+        },
+        "contactNumber": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 24,
+          "pattern": "^[0-9+\\-\\s()]+$",
+          "description": "Borrower phone number."
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the librarian who registered the borrower."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of registration."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": [
+        "studentId",
+        "name",
+        "email",
+        "course",
+        "contactNumber",
+        "createdBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "Book borrowing and return transaction record.",
+      "type": "object",
+      "properties": {
+        "bookId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Document ID of the borrowed book."
+        },
+        "bookTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "Snapshot title of the borrowed book."
+        },
+        "bookIsbn": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 20,
+          "description": "Snapshot ISBN of the borrowed book."
+        },
+        "borrowerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Document ID of the borrower."
+        },
+        "borrowerName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120,
+          "description": "Snapshot name of the borrower."
+        },
+        "borrowerEmail": {
+          "type": "string",
+          "format": "email",
+          "minLength": 5,
+          "maxLength": 180,
+          "description": "Snapshot email of the borrower for student-scoped queries."
+        },
+        "borrowDate": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "ISO date string YYYY-MM-DD when the book was borrowed."
+        },
+        "dueDate": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "ISO date string YYYY-MM-DD when the book is due."
+        },
+        "returnDate": {
+          "type": "string",
+          "description": "ISO date string YYYY-MM-DD when returned, or empty string if unreturned."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["borrowed", "returned"],
+          "description": "Transaction lifecycle status."
+        },
+        "processedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the librarian who processed the borrowing."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of transaction creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last transaction update."
+        }
+      },
+      "required": [
+        "bookId",
+        "bookTitle",
+        "bookIsbn",
+        "borrowerId",
+        "borrowerName",
+        "borrowerEmail",
+        "borrowDate",
+        "dueDate",
+        "returnDate",
+        "status",
+        "processedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminSecurity": {
+      "title": "AdminSecurity",
+      "description": "Salted SHA-256 privacy passcode hash for locking the librarian admin workspace.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the librarian."
+        },
+        "salt": {
+          "type": "string",
+          "minLength": 32,
+          "maxLength": 32,
+          "pattern": "^[0-9a-f]+$",
+          "description": "16-byte hex cryptographic salt."
+        },
+        "passwordHash": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[0-9a-f]+$",
+          "description": "SHA-256 hex digest of salt + admin privacy password."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when admin passcode was set."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when admin passcode was last updated."
+        }
+      },
+      "required": ["uid", "salt", "passwordHash", "createdAt", "updatedAt"]
+    },
+    "StudentSecurity": {
+      "title": "StudentSecurity",
+      "description": "Salted SHA-256 privacy passcode hash for locking the student dashboard.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the student."
+        },
+        "salt": {
+          "type": "string",
+          "minLength": 32,
+          "maxLength": 32,
+          "pattern": "^[0-9a-f]+$",
+          "description": "16-byte hex cryptographic salt."
+        },
+        "passwordHash": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[0-9a-f]+$",
+          "description": "SHA-256 hex digest of salt + student privacy password."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when student passcode was set."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when student passcode was last updated."
+        }
+      },
+      "required": ["uid", "salt", "passwordHash", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User profiles keyed by Firebase Auth UID, storing role (librarian or student)."
+    },
+    "/adminSecurity/{userId}": {
+      "schema": { "$ref": "#/entities/AdminSecurity" },
+      "description": "Librarian privacy passcode hashes isolated to owner."
+    },
+    "/studentSecurity/{userId}": {
+      "schema": { "$ref": "#/entities/StudentSecurity" },
+      "description": "Student privacy passcode hashes isolated to owner."
+    },
+    "/books/{bookId}": {
+      "schema": { "$ref": "#/entities/Book" },
+      "description": "Library book catalog collection."
+    },
+    "/borrowers/{borrowerId}": {
+      "schema": { "$ref": "#/entities/Borrower" },
+      "description": "Registered library borrowers (owner self-registration at /borrowers/{uid}; directory list and management restricted to librarians)."
+    },
+    "/transactions/{transactionId}": {
+      "schema": { "$ref": "#/entities/Transaction" },
+      "description": "Borrow and return transaction ledger."
+    }
+  }
+}

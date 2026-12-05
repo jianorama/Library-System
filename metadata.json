@@ -1,0 +1,6 @@
+{
+  "name": "CICT Library Management Interface",
+  "description": "Library Management Interface for the College of Information and Communication Technology, Sorsogon State University – Bulan Campus. Manage books, borrowers, and borrowing transactions with Cloud Firestore.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
