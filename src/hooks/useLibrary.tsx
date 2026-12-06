@@ -28,7 +28,7 @@ import {
   getSelfBorrower,
   subscribeBorrowers,
 } from '../services/borrowers';
-import { auth, formatFirestoreErrorMessage } from '../services/firebase';
+import { auth, formatAuthErrorMessage, formatFirestoreErrorMessage } from '../services/firebase';
 import { clearGmailAccessToken } from '../services/gmail';
 import {
   subscribeAllTransactions,
@@ -616,13 +616,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     try {
       await signInWithGoogle();
     } catch (err) {
-      const message =
-        err instanceof Error
-          ? err.message.includes('popup-closed-by-user')
-            ? 'Sign-in was canceled before completing.'
-            : err.message
-          : 'Failed to sign in with Google.';
-      setAuthError(message);
+      setAuthError(formatAuthErrorMessage(err, 'Failed to sign in with Google.'));
     } finally {
       setSigningIn(false);
     }

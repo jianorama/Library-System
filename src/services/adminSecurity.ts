@@ -4,6 +4,7 @@ import type { UserRole } from '../types/library';
 import {
   auth,
   db,
+  formatAuthErrorMessage,
   googleProvider,
   handleFirestoreError,
   OperationType,
@@ -150,13 +151,6 @@ export async function reauthenticateUserWithGoogle(): Promise<void> {
   try {
     await reauthenticateWithPopup(user, googleProvider);
   } catch (error) {
-    const msg = error instanceof Error ? error.message : String(error);
-    if (msg.includes('popup-closed-by-user')) {
-      throw new Error('Google verification was canceled before completing.');
-    }
-    if (msg.includes('user-mismatch')) {
-      throw new Error('Please verify using the same Google account currently signed in.');
-    }
-    throw error;
+    throw new Error(formatAuthErrorMessage(error, 'Google verification failed.'));
   }
 }

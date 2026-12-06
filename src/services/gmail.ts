@@ -4,7 +4,12 @@ import {
   signInWithPopup,
 } from 'firebase/auth';
 import type { Transaction } from '../types/library';
-import { auth, GMAIL_SCOPES, googleProvider } from './firebase';
+import {
+  auth,
+  formatAuthErrorMessage,
+  GMAIL_SCOPES,
+  googleProvider,
+} from './firebase';
 import { getDaysOverdue } from './transactions';
 
 // Strictly in-memory token cache per Google Workspace integration guidelines
@@ -36,9 +41,19 @@ export async function authorizeGmailAccess(): Promise<string> {
     provider.setCustomParameters({ prompt: 'select_account' });
   }
 
-  const result = auth.currentUser
-    ? await reauthenticateWithPopup(auth.currentUser, provider)
-    : await signInWithPopup(auth, provider);
+  let result;
+  try {
+    result = auth.currentUser
+      ? await reauthenticateWithPopup(auth.currentUser, provider)
+      : await signInWithPopup(auth, provider);
+  } catch (error) {
+    throw new Error(
+      formatAuthErrorMessage(
+        error,
+        'Unable to obtain Gmail send permission from Google.'
+      )
+    );
+  }
 
   const credential = GoogleAuthProvider.credentialFromResult(result);
   if (!credential?.accessToken) {

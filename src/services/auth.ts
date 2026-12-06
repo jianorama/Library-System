@@ -1,4 +1,4 @@
-import { GoogleAuthProvider, signInWithPopup, signOut, type User } from 'firebase/auth';
+import { signInWithPopup, signOut, type User } from 'firebase/auth';
 import { doc, getDoc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
 import {
   BLUEPRINT_CONSTRAINTS,
@@ -6,12 +6,10 @@ import {
   type UserProfile,
 } from '../types/library';
 import { auth, db, googleProvider, handleFirestoreError, OperationType } from './firebase';
-import { clearGmailAccessToken, setGmailAccessToken } from './gmail';
+import { clearGmailAccessToken } from './gmail';
 
 export async function signInWithGoogle(): Promise<User> {
   const result = await signInWithPopup(auth, googleProvider);
-  const credential = GoogleAuthProvider.credentialFromResult(result);
-  setGmailAccessToken(credential?.accessToken ?? null);
   return result.user;
 }
 

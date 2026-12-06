@@ -14,9 +14,6 @@ export const GMAIL_SCOPES = [
 ] as const;
 
 export const googleProvider = new GoogleAuthProvider();
-for (const scope of GMAIL_SCOPES) {
-  googleProvider.addScope(scope);
-}
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
 export enum OperationType {
@@ -85,6 +82,36 @@ export function formatFirestoreErrorMessage(
   } catch {
     // Plain error string
   }
+  return raw;
+}
+
+export function formatAuthErrorMessage(
+  error: unknown,
+  fallback = 'Google authentication failed.'
+): string {
+  const raw = error instanceof Error ? error.message : String(error ?? '');
+  if (!raw) return fallback;
+
+  if (raw.includes('auth/unauthorized-domain')) {
+    const host =
+      typeof window !== 'undefined' && window.location?.hostname
+        ? window.location.hostname
+        : 'this domain';
+    return `Domain "${host}" is not authorized for Google sign-in yet. Add "${host}" in Firebase Console → Authentication → Settings → Authorized domains (project: ${(firebaseConfig as { projectId?: string }).projectId ?? 'your Firebase project'}), then try again.`;
+  }
+  if (raw.includes('auth/popup-closed-by-user')) {
+    return 'Sign-in was canceled before completing.';
+  }
+  if (raw.includes('auth/popup-blocked')) {
+    return 'Sign-in popup was blocked by your browser. Please allow popups for this site and try again.';
+  }
+  if (raw.includes('auth/user-mismatch')) {
+    return 'Please verify using the same Google account currently signed in.';
+  }
+  if (raw.includes('auth/network-request-failed')) {
+    return 'Network error while contacting Google sign-in. Check your internet connection and try again.';
+  }
+
   return raw;
 }
 
