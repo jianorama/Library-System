@@ -4,6 +4,7 @@ import {
   BLUEPRINT_CONSTRAINTS,
   BOOTSTRAPPED_LIBRARIAN_EMAIL,
   type UserProfile,
+  type UserRole,
 } from '../types/library';
 import { auth, db, googleProvider, handleFirestoreError, OperationType } from './firebase';
 import { clearGmailAccessToken } from './gmail';
@@ -87,7 +88,7 @@ export function validateStudentId(rawStudentId: string): string | null {
     trimmed.length > limits.studentIdMax ||
     !studentIdPattern.test(trimmed)
   ) {
-    return 'Student ID must be 3–32 letters, numbers, or hyphens (e.g., 2024-0142).';
+    return 'Student ID must be 3–32 letters, numbers, or hyphens (e.g., 24012345).';
   }
   return null;
 }
@@ -141,6 +142,59 @@ export async function saveUserStudentIdentification(
       updatedAt: serverTimestamp(),
     });
     return { studentId: normalizedId, name: safeName };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, userPath);
+  }
+}
+
+export async function updateUserRole(
+  uid: string,
+  role: UserRole
+): Promise<UserRole> {
+  const userPath = `users/${uid}`;
+  try {
+    await updateDoc(doc(db, 'users', uid), {
+      role,
+      updatedAt: serverTimestamp(),
+    });
+    return role;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, userPath);
+  }
+}
+
+export function validateAdminId(rawAdminId: string): string | null {
+  const trimmed = rawAdminId.trim();
+  const { limits, studentIdPattern } = BLUEPRINT_CONSTRAINTS;
+  if (!trimmed) {
+    return 'Librarian ID number is required.';
+  }
+  if (
+    trimmed.length < limits.studentIdMin ||
+    trimmed.length > limits.studentIdMax ||
+    !studentIdPattern.test(trimmed)
+  ) {
+    return 'Librarian ID number must be 3–32 letters, numbers, or hyphens.';
+  }
+  return null;
+}
+
+export async function saveUserAdminId(
+  uid: string,
+  rawAdminId: string
+): Promise<string> {
+  const validationError = validateAdminId(rawAdminId);
+  if (validationError) {
+    throw new Error(validationError);
+  }
+  const normalized = rawAdminId.trim().toUpperCase();
+  const userPath = `users/${uid}`;
+  try {
+    await updateDoc(doc(db, 'users', uid), {
+      adminId: normalized,
+      updatedAt: serverTimestamp(),
+    });
+    return normalized;
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, userPath);
   }

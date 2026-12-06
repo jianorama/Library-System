@@ -39,7 +39,7 @@ export function validateBorrowerInput(
     studentId.length > limits.studentIdMax ||
     !BLUEPRINT_CONSTRAINTS.studentIdPattern.test(studentId)
   ) {
-    errors.studentId = 'ID must be 3–32 alphanumeric characters or hyphens (e.g., 2024-0142).';
+    errors.studentId = 'ID must be 3–32 alphanumeric characters or hyphens (e.g., 24012345).';
   }
 
   if (!name) {

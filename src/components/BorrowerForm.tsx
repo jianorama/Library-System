@@ -81,7 +81,7 @@ export function BorrowerForm({
             type="text"
             value={studentId}
             onChange={(e) => setStudentId(e.target.value)}
-            placeholder="e.g., 2024-0142"
+            placeholder="e.g., 24******"
             className={`w-full h-10 px-3 text-sm font-mono bg-white border rounded-lg text-slate-900 focus:outline-none ${
               errors.studentId ? 'border-red-500' : 'border-slate-200 focus:border-maroon-700'
             }`}

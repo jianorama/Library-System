@@ -58,6 +58,7 @@ export interface UserProfile {
   email: string;
   role: UserRole;
   studentId?: string;
+  adminId?: string;
   createdAt?: Timestamp;
   updatedAt?: Timestamp;
 }

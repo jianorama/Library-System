@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import { useLibrary } from '../hooks/useLibrary';
 import { useToast } from '../hooks/useToast';
-import { validateStudentId } from '../services/auth';
+import { validateAdminId, validateStudentId } from '../services/auth';
 import { formatFirestoreErrorMessage } from '../services/firebase';
 import { BLUEPRINT_CONSTRAINTS, type UserRole } from '../types/library';
 
@@ -19,8 +19,6 @@ export function AdminPrivacyGate() {
     profile,
     ownBorrower,
     effectiveRole,
-    isActualLibrarian,
-    sessionScope,
     canSwitchToAdmin,
     canSwitchToStudent,
     setPreviewAsStudent,
@@ -55,6 +53,7 @@ export function AdminPrivacyGate() {
       ? ownBorrower.contactNumber
       : '';
 
+  const [adminId, setAdminId] = useState('');
   const [studentId, setStudentId] = useState('');
   const [fullName, setFullName] = useState(defaultFullName);
   const [course, setCourse] = useState(defaultCourse);
@@ -101,6 +100,7 @@ export function AdminPrivacyGate() {
     }
     setSelectedScope(nextScope);
     setPreviewAsStudent(nextScope === 'student');
+    setAdminId('');
     if (nextScope === 'student') {
       populateStudentDefaults(false);
     } else {
@@ -178,6 +178,23 @@ export function AdminPrivacyGate() {
     return null;
   };
 
+  const validateAdminIdentification = (): string | null => {
+    if (!isLibrarianScope) return null;
+
+    const idError = validateAdminId(adminId);
+    if (idError) return idError;
+
+    if (
+      !resetMode &&
+      profile?.adminId &&
+      adminId.trim().toUpperCase() !== profile.adminId.trim().toUpperCase()
+    ) {
+      return 'Librarian ID number does not match the registered ID for this admin account.';
+    }
+
+    return null;
+  };
+
   const studentPayload = !isLibrarianScope
     ? {
         studentId,
@@ -188,11 +205,15 @@ export function AdminPrivacyGate() {
       }
     : undefined;
 
+  const adminPayload = isLibrarianScope ? { adminId } : undefined;
+
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
 
-    const idError = validateStudentIdentification();
+    const idError = isLibrarianScope
+      ? validateAdminIdentification()
+      : validateStudentIdentification();
     if (idError) {
       setError(idError);
       return;
@@ -211,23 +232,33 @@ export function AdminPrivacyGate() {
       setSubmitting(true);
       try {
         if (resetMode) {
-          await resetPrivacyPasscodeWithGoogle(password, activeScope, studentPayload);
+          await resetPrivacyPasscodeWithGoogle(
+            password,
+            activeScope,
+            studentPayload,
+            adminPayload
+          );
           showToast({
             type: 'success',
             title: `${scopeLabel} password reset`,
             description: isLibrarianScope
-              ? `Your ${scopeLabel} Dashboard is now unlocked.`
+              ? `Your ${scopeLabel} Dashboard (${adminId.trim().toUpperCase()}) is now unlocked.`
               : `Borrower profile (${studentId.trim().toUpperCase()}) synced and unlocked.`,
           });
         } else {
-          await setupPrivacyPasscode(password, activeScope, studentPayload);
+          await setupPrivacyPasscode(
+            password,
+            activeScope,
+            studentPayload,
+            adminPayload
+          );
           showToast({
             type: 'success',
             title: isLibrarianScope
               ? `${scopeLabel} password saved`
               : 'Registered as borrower',
             description: isLibrarianScope
-              ? `Your ${scopeLabel} Dashboard is now protected.`
+              ? `Your ${scopeLabel} Dashboard (${adminId.trim().toUpperCase()}) is now protected.`
               : `${fullName.trim()} (${studentId.trim().toUpperCase()}) is now registered as a borrower.`,
           });
         }
@@ -255,7 +286,12 @@ export function AdminPrivacyGate() {
     setSubmitting(true);
     try {
       const hadBorrowerRecord = Boolean(ownBorrower);
-      const ok = await unlockPrivacySession(password, activeScope, studentPayload);
+      const ok = await unlockPrivacySession(
+        password,
+        activeScope,
+        studentPayload,
+        adminPayload
+      );
       if (!ok) {
         setError(`Incorrect ${scopeLabel} Dashboard password. Please try again.`);
       } else {
@@ -277,7 +313,9 @@ export function AdminPrivacyGate() {
 
   const handleStartGoogleReset = () => {
     setError(null);
-    if (!isLibrarianScope) {
+    if (isLibrarianScope) {
+      setAdminId(profile?.adminId ?? '');
+    } else {
       populateStudentDefaults(true);
     }
     setPassword('');
@@ -362,9 +400,7 @@ export function AdminPrivacyGate() {
           </div>
           {adminBlocked && (
             <p className="text-xs text-slate-500 mt-2">
-              {isActualLibrarian && sessionScope === 'student'
-                ? 'Signed in to Student Dashboard. Sign out to log in to Admin Dashboard.'
-                : 'Admin Dashboard login is unavailable for student accounts.'}
+              Signed in to Student Dashboard. Sign out to log in to Admin Dashboard.
             </p>
           )}
           {studentBlocked && (
@@ -389,7 +425,7 @@ export function AdminPrivacyGate() {
                 ? 'Set a privacy password to protect dashboard statistics, borrower records, and circulation controls.'
                 : 'Complete your student identification details to register as a borrower and set your Student Dashboard password.'
               : isLibrarianScope
-                ? 'Enter your Admin Dashboard password to unlock access.'
+                ? 'Enter your Librarian ID Number and Admin Dashboard password to unlock access.'
                 : 'Confirm your student identification details and password to unlock access.'}
         </p>
 
@@ -400,6 +436,27 @@ export function AdminPrivacyGate() {
               className="p-3 text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg"
             >
               {error}
+            </div>
+          )}
+
+          {isLibrarianScope && (
+            <div>
+              <label
+                htmlFor="admin-id-input"
+                className="block text-xs font-semibold text-slate-700 mb-1"
+              >
+                Librarian ID Number <span className="text-red-600">*</span>
+              </label>
+              <input
+                id="admin-id-input"
+                type="text"
+                value={adminId}
+                onChange={(e) => setAdminId(e.target.value)}
+                autoComplete="username"
+                autoFocus
+                placeholder="Enter librarian ID number"
+                className="w-full h-10 px-3 text-sm font-mono bg-white border border-slate-200 rounded-lg text-slate-900 focus:border-maroon-700 focus:outline-none"
+              />
             </div>
           )}
 
@@ -420,7 +477,7 @@ export function AdminPrivacyGate() {
                     onChange={(e) => setStudentId(e.target.value)}
                     autoComplete="username"
                     autoFocus
-                    placeholder="e.g., 2024-0142"
+                    placeholder="e.g., 24******"
                     className="w-full h-10 px-3 text-sm font-mono bg-white border border-slate-200 rounded-lg text-slate-900 focus:border-maroon-700 focus:outline-none"
                   />
                 </div>
@@ -523,7 +580,6 @@ export function AdminPrivacyGate() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 autoComplete={isSetup ? 'new-password' : 'current-password'}
-                autoFocus={isLibrarianScope}
                 placeholder={`Enter ${scopeLabel.toLowerCase()} password`}
                 className="w-full h-10 pl-3 pr-10 text-sm bg-white border border-slate-200 rounded-lg text-slate-900 focus:border-maroon-700 focus:outline-none"
               />

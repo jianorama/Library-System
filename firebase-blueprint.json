@@ -37,6 +37,13 @@
           "pattern": "^[a-zA-Z0-9\\-]+$",
           "description": "Institutional student ID number for student identification."
         },
+        "adminId": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9\\-]+$",
+          "description": "Institutional employee or librarian ID number for admin identification."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",

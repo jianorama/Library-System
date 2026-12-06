@@ -35,8 +35,6 @@ export function Navbar({
     profile,
     ownBorrower,
     effectiveRole,
-    isActualLibrarian,
-    sessionScope,
     canSwitchToAdmin,
     canSwitchToStudent,
     setPreviewAsStudent,
@@ -218,9 +216,7 @@ export function Navbar({
           </div>
           {!canSwitchToAdmin && (
             <p className="text-[11px] text-slate-500 mt-1.5 px-0.5 leading-snug">
-              {isActualLibrarian && sessionScope === 'student'
-                ? 'Sign out to log in to Admin Dashboard.'
-                : 'Admin login restricted to librarian accounts.'}
+              Sign out to log in to Admin Dashboard.
             </p>
           )}
           {!canSwitchToStudent && (
@@ -269,6 +265,11 @@ export function Navbar({
           {effectiveRole === 'student' && (ownBorrower?.studentId ?? profile?.studentId) && (
             <p className="text-xs font-mono tabular-nums text-maroon-800 font-medium mt-0.5 truncate">
               Student ID: {ownBorrower?.studentId ?? profile?.studentId}
+            </p>
+          )}
+          {effectiveRole === 'librarian' && profile?.adminId && (
+            <p className="text-xs font-mono tabular-nums text-maroon-800 font-medium mt-0.5 truncate">
+              Librarian ID Number: {profile.adminId}
             </p>
           )}
           {effectiveRole === 'student' && ownBorrower?.course && (
