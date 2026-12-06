@@ -28,7 +28,7 @@ import {
   getSelfBorrower,
   subscribeBorrowers,
 } from '../services/borrowers';
-import { auth } from '../services/firebase';
+import { auth, formatFirestoreErrorMessage } from '../services/firebase';
 import { clearGmailAccessToken } from '../services/gmail';
 import {
   subscribeAllTransactions,
@@ -46,6 +46,14 @@ function getSessionScopeKey(uid: string): string {
   return `library_session_scope_${uid}`;
 }
 
+export interface StudentIdentificationInput {
+  studentId: string;
+  name: string;
+  email: string;
+  course: string;
+  contactNumber: string;
+}
+
 interface LibraryContextValue {
   authReady: boolean;
   firebaseUser: User | null;
@@ -55,13 +63,22 @@ interface LibraryContextValue {
   isActualLibrarian: boolean;
   sessionScope: UserRole | null;
   canSwitchToAdmin: boolean;
+  canSwitchToStudent: boolean;
   previewAsStudent: boolean;
   setPreviewAsStudent: (value: boolean) => void;
   adminLockState: PrivacyLockState;
   studentLockState: PrivacyLockState;
   privacyLockState: PrivacyLockState;
-  setupPrivacyPasscode: (passcode: string, scope?: UserRole) => Promise<void>;
-  unlockPrivacySession: (passcode: string, scope?: UserRole) => Promise<boolean>;
+  setupPrivacyPasscode: (
+    passcode: string,
+    scope?: UserRole,
+    studentInfo?: StudentIdentificationInput
+  ) => Promise<void>;
+  unlockPrivacySession: (
+    passcode: string,
+    scope?: UserRole,
+    studentInfo?: StudentIdentificationInput
+  ) => Promise<boolean>;
   changePrivacyPasscode: (
     currentPasscode: string,
     nextPasscode: string,
@@ -69,7 +86,8 @@ interface LibraryContextValue {
   ) => Promise<void>;
   resetPrivacyPasscodeWithGoogle: (
     nextPasscode: string,
-    scope?: UserRole
+    scope?: UserRole,
+    studentInfo?: StudentIdentificationInput
   ) => Promise<void>;
   lockPrivacySession: (scope?: UserRole) => void;
   updateStudentId: (studentId: string) => Promise<void>;
@@ -173,16 +191,34 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
         }
 
         if (userProfile.role === 'librarian') {
-          const storedScope =
-            localStorage.getItem(getSessionScopeKey(user.uid)) ??
-            sessionStorage.getItem(getSessionScopeKey(user.uid));
+          localStorage.removeItem(getSessionScopeKey(user.uid));
+          const storedScope = sessionStorage.getItem(getSessionScopeKey(user.uid));
 
           if (storedScope === 'student') {
-            localStorage.setItem(getSessionScopeKey(user.uid), 'student');
             sessionStorage.removeItem(getRoleUnlockKey('librarian', user.uid));
             setAdminLockState('locked');
             setSessionScope('student');
             setPreviewAsStudentState(true);
+          } else if (storedScope === 'librarian') {
+            sessionStorage.removeItem(getRoleUnlockKey('student', user.uid));
+            setStudentLockState('locked');
+
+            setAdminLockState('checking');
+            const adminSec = await getPrivacySecurityStatus(user.uid, 'librarian');
+            const adminUnlocked =
+              adminSec.configured &&
+              sessionStorage.getItem(getRoleUnlockKey('librarian', user.uid)) === 'true';
+
+            if (!adminSec.configured) {
+              setAdminLockState('needs_setup');
+            } else if (adminUnlocked) {
+              setAdminLockState('unlocked');
+            } else {
+              setAdminLockState('locked');
+            }
+
+            setSessionScope('librarian');
+            setPreviewAsStudentState(false);
           } else {
             setAdminLockState('checking');
             const adminSec = await getPrivacySecurityStatus(user.uid, 'librarian');
@@ -198,16 +234,9 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
               setAdminLockState('locked');
             }
 
-            if (storedScope === 'librarian' && adminUnlocked) {
-              localStorage.setItem(getSessionScopeKey(user.uid), 'librarian');
-              setSessionScope('librarian');
-              setPreviewAsStudentState(false);
-            } else {
-              localStorage.removeItem(getSessionScopeKey(user.uid));
-              sessionStorage.removeItem(getSessionScopeKey(user.uid));
-              setSessionScope(null);
-              setPreviewAsStudentState(false);
-            }
+            sessionStorage.removeItem(getSessionScopeKey(user.uid));
+            setSessionScope(null);
+            setPreviewAsStudentState(false);
           }
         } else {
           setAdminLockState('locked');
@@ -215,7 +244,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
           setPreviewAsStudentState(true);
         }
       } catch (err) {
-        const msg = err instanceof Error ? err.message : 'Unable to load user profile.';
+        const msg = formatFirestoreErrorMessage(err, 'Unable to load user profile.');
         setAuthError(msg);
         setProfile(null);
         setOwnBorrower(null);
@@ -233,6 +262,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
 
   const isActualLibrarian = profile?.role === 'librarian';
   const canSwitchToAdmin = isActualLibrarian && sessionScope !== 'student';
+  const canSwitchToStudent = !isActualLibrarian || sessionScope !== 'librarian';
   const effectiveRole: UserRole =
     canSwitchToAdmin && !previewAsStudent ? 'librarian' : 'student';
 
@@ -273,7 +303,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     };
 
     const handleErr = (err: Error) => {
-      setDataError(err.message);
+      setDataError(formatFirestoreErrorMessage(err, 'Unable to sync library records.'));
       setDataLoading(false);
     };
 
@@ -370,20 +400,29 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
 
   const setPreviewAsStudent = useCallback(
     (value: boolean) => {
-      if (!canSwitchToAdmin) {
+      if (value && !canSwitchToStudent) {
+        setPreviewAsStudentState(false);
+        return;
+      }
+      if (!value && !canSwitchToAdmin) {
         setPreviewAsStudentState(true);
         return;
       }
       setPreviewAsStudentState(value);
     },
-    [canSwitchToAdmin]
+    [canSwitchToAdmin, canSwitchToStudent]
   );
 
-  const assertAdminScopeAllowed = useCallback(
+  const assertScopeAllowed = useCallback(
     (scope: UserRole) => {
       if (scope === 'librarian' && (!isActualLibrarian || sessionScope === 'student')) {
         throw new Error(
           'You cannot log in to the Admin Dashboard while signed in to the Student Dashboard. Sign out first.'
+        );
+      }
+      if (scope === 'student' && sessionScope === 'librarian') {
+        throw new Error(
+          'You cannot access the Student Dashboard while signed in to the Admin Dashboard. Sign out first.'
         );
       }
     },
@@ -393,7 +432,6 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   const bindSessionScopeOnUnlock = useCallback(
     (uid: string, scope: UserRole) => {
       if (scope === 'student') {
-        localStorage.setItem(getSessionScopeKey(uid), 'student');
         sessionStorage.setItem(getSessionScopeKey(uid), 'student');
         sessionStorage.removeItem(getRoleUnlockKey('librarian', uid));
         setAdminLockState('locked');
@@ -402,42 +440,82 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
         return;
       }
 
-      if (sessionScope === null) {
-        localStorage.setItem(getSessionScopeKey(uid), scope);
-        sessionStorage.setItem(getSessionScopeKey(uid), scope);
-        setSessionScope(scope);
-        setPreviewAsStudentState(false);
-      }
+      sessionStorage.setItem(getSessionScopeKey(uid), 'librarian');
+      sessionStorage.removeItem(getRoleUnlockKey('student', uid));
+      setStudentLockState('locked');
+      setSessionScope('librarian');
+      setPreviewAsStudentState(false);
     },
-    [sessionScope]
+    []
+  );
+
+  const syncStudentInfoBeforeUnlock = useCallback(
+    async (user: User, userProfile: UserProfile | null, studentInfo?: StudentIdentificationInput) => {
+      if (!studentInfo) return;
+      const savedId = await saveUserStudentIdentification(user.uid, {
+        studentId: studentInfo.studentId,
+        name: studentInfo.name,
+      });
+      const savedBorrower = await ensureSelfBorrowerRegistered({
+        uid: user.uid,
+        studentId: savedId.studentId,
+        name: savedId.name,
+        email: (studentInfo.email.trim() || user.email || userProfile?.email || '')
+          .trim()
+          .toLowerCase(),
+        course: studentInfo.course,
+        contactNumber: studentInfo.contactNumber,
+      });
+      setProfile((prev) =>
+        prev ? { ...prev, studentId: savedId.studentId, name: savedId.name } : prev
+      );
+      setOwnBorrower(savedBorrower);
+    },
+    []
   );
 
   const setupPrivacyPasscode = useCallback(
-    async (passcode: string, scope: UserRole = effectiveRole) => {
+    async (
+      passcode: string,
+      scope: UserRole = effectiveRole,
+      studentInfo?: StudentIdentificationInput
+    ) => {
       if (!firebaseUser) throw new Error('Not signed in.');
-      assertAdminScopeAllowed(scope);
+      assertScopeAllowed(scope);
       await ensureDistinctFromOtherDashboard(firebaseUser.uid, passcode, scope);
       await createPrivacyPasscode(firebaseUser.uid, passcode, scope);
+      if (scope === 'student') {
+        await syncStudentInfoBeforeUnlock(firebaseUser, profile, studentInfo);
+      }
       sessionStorage.setItem(getRoleUnlockKey(scope, firebaseUser.uid), 'true');
       setScopeState(scope, 'unlocked');
       bindSessionScopeOnUnlock(firebaseUser.uid, scope);
     },
     [
       firebaseUser,
+      profile,
       effectiveRole,
-      assertAdminScopeAllowed,
+      assertScopeAllowed,
       ensureDistinctFromOtherDashboard,
+      syncStudentInfoBeforeUnlock,
       setScopeState,
       bindSessionScopeOnUnlock,
     ]
   );
 
   const unlockPrivacySession = useCallback(
-    async (passcode: string, scope: UserRole = effectiveRole): Promise<boolean> => {
+    async (
+      passcode: string,
+      scope: UserRole = effectiveRole,
+      studentInfo?: StudentIdentificationInput
+    ): Promise<boolean> => {
       if (!firebaseUser) throw new Error('Not signed in.');
-      assertAdminScopeAllowed(scope);
+      assertScopeAllowed(scope);
       const valid = await verifyPrivacyPasscode(firebaseUser.uid, passcode, scope);
       if (valid) {
+        if (scope === 'student') {
+          await syncStudentInfoBeforeUnlock(firebaseUser, profile, studentInfo);
+        }
         sessionStorage.setItem(getRoleUnlockKey(scope, firebaseUser.uid), 'true');
         setScopeState(scope, 'unlocked');
         bindSessionScopeOnUnlock(firebaseUser.uid, scope);
@@ -446,8 +524,10 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     },
     [
       firebaseUser,
+      profile,
       effectiveRole,
-      assertAdminScopeAllowed,
+      assertScopeAllowed,
+      syncStudentInfoBeforeUnlock,
       setScopeState,
       bindSessionScopeOnUnlock,
     ]
@@ -460,7 +540,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       scope: UserRole = effectiveRole
     ) => {
       if (!firebaseUser) throw new Error('Not signed in.');
-      assertAdminScopeAllowed(scope);
+      assertScopeAllowed(scope);
       const valid = await verifyPrivacyPasscode(firebaseUser.uid, currentPasscode, scope);
       if (!valid) {
         throw new Error('Current privacy password is incorrect.');
@@ -471,27 +551,36 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     [
       firebaseUser,
       effectiveRole,
-      assertAdminScopeAllowed,
+      assertScopeAllowed,
       ensureDistinctFromOtherDashboard,
     ]
   );
 
   const resetPrivacyPasscodeWithGoogle = useCallback(
-    async (nextPasscode: string, scope: UserRole = effectiveRole) => {
+    async (
+      nextPasscode: string,
+      scope: UserRole = effectiveRole,
+      studentInfo?: StudentIdentificationInput
+    ) => {
       if (!firebaseUser) throw new Error('Not signed in.');
-      assertAdminScopeAllowed(scope);
+      assertScopeAllowed(scope);
       await ensureDistinctFromOtherDashboard(firebaseUser.uid, nextPasscode, scope);
       await reauthenticateUserWithGoogle();
       await updatePrivacyPasscode(firebaseUser.uid, nextPasscode, scope);
+      if (scope === 'student') {
+        await syncStudentInfoBeforeUnlock(firebaseUser, profile, studentInfo);
+      }
       sessionStorage.setItem(getRoleUnlockKey(scope, firebaseUser.uid), 'true');
       setScopeState(scope, 'unlocked');
       bindSessionScopeOnUnlock(firebaseUser.uid, scope);
     },
     [
       firebaseUser,
+      profile,
       effectiveRole,
-      assertAdminScopeAllowed,
+      assertScopeAllowed,
       ensureDistinctFromOtherDashboard,
+      syncStudentInfoBeforeUnlock,
       setScopeState,
       bindSessionScopeOnUnlock,
     ]
@@ -501,24 +590,29 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     (scope: UserRole = effectiveRole) => {
       if (firebaseUser) {
         sessionStorage.removeItem(getRoleUnlockKey(scope, firebaseUser.uid));
-        if (
-          scope === 'librarian' &&
-          sessionScope === 'librarian' &&
-          studentLockState !== 'unlocked'
-        ) {
-          localStorage.removeItem(getSessionScopeKey(firebaseUser.uid));
-          sessionStorage.removeItem(getSessionScopeKey(firebaseUser.uid));
-          setSessionScope(null);
-        }
       }
       setScopeState(scope, 'locked');
     },
-    [firebaseUser, effectiveRole, sessionScope, studentLockState, setScopeState]
+    [firebaseUser, effectiveRole, setScopeState]
   );
 
   const loginWithGoogle = useCallback(async () => {
     setSigningIn(true);
     setAuthError(null);
+    for (const key of Object.keys(localStorage)) {
+      if (key.startsWith('library_session_scope_')) {
+        localStorage.removeItem(key);
+      }
+    }
+    for (const key of Object.keys(sessionStorage)) {
+      if (
+        key.startsWith('library_session_scope_') ||
+        key.startsWith('library_librarian_unlocked_') ||
+        key.startsWith('library_student_unlocked_')
+      ) {
+        sessionStorage.removeItem(key);
+      }
+    }
     try {
       await signInWithGoogle();
     } catch (err) {
@@ -603,6 +697,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       isActualLibrarian,
       sessionScope,
       canSwitchToAdmin,
+      canSwitchToStudent,
       previewAsStudent,
       setPreviewAsStudent,
       adminLockState,
@@ -635,6 +730,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       isActualLibrarian,
       sessionScope,
       canSwitchToAdmin,
+      canSwitchToStudent,
       previewAsStudent,
       setPreviewAsStudent,
       adminLockState,

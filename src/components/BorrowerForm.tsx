@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { validateBorrowerInput } from '../services/borrowers';
+import { formatFirestoreErrorMessage } from '../services/firebase';
 import type { Borrower, BorrowerInput } from '../types/library';
 
 interface BorrowerFormProps {
@@ -49,7 +50,7 @@ export function BorrowerForm({
       await onSubmit(parsedInput);
     } catch (err) {
       setSubmitError(
-        err instanceof Error ? err.message : 'Unable to save borrower record.'
+        formatFirestoreErrorMessage(err, 'Unable to save borrower record.')
       );
     } finally {
       setSubmitting(false);

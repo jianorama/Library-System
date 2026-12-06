@@ -71,6 +71,23 @@ export function handleFirestoreError(
   throw new Error(JSON.stringify(errInfo));
 }
 
+export function formatFirestoreErrorMessage(
+  error: unknown,
+  fallback = 'An unexpected library error occurred.'
+): string {
+  const raw = error instanceof Error ? error.message : String(error ?? '');
+  if (!raw) return fallback;
+  try {
+    const parsed = JSON.parse(raw) as { error?: string };
+    if (parsed && typeof parsed.error === 'string' && parsed.error.trim()) {
+      return parsed.error;
+    }
+  } catch {
+    // Plain error string
+  }
+  return raw;
+}
+
 export async function testConnection(): Promise<void> {
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
@@ -80,5 +97,3 @@ export async function testConnection(): Promise<void> {
     }
   }
 }
-
-void testConnection();

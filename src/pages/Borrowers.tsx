@@ -11,10 +11,11 @@ import {
   deleteBorrower,
   updateBorrower,
 } from '../services/borrowers';
+import { formatFirestoreErrorMessage } from '../services/firebase';
 import type { Borrower, BorrowerInput } from '../types/library';
 
 export function Borrowers() {
-  const { firebaseUser, borrowers, transactions, dataLoading } = useLibrary();
+  const { firebaseUser, borrowers, transactions, dataLoading, dataError } = useLibrary();
   const { showToast } = useToast();
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -91,7 +92,7 @@ export function Borrowers() {
       showToast({
         type: 'error',
         title: 'Could not delete borrower',
-        description: err instanceof Error ? err.message : 'Please try again.',
+        description: formatFirestoreErrorMessage(err, 'Please try again.'),
       });
     } finally {
       setDeletingBusy(false);
@@ -104,6 +105,15 @@ export function Borrowers() {
       breadcrumb="Library / Borrowers"
     >
       <div className="space-y-6">
+        {dataError && (
+          <div
+            role="alert"
+            className="p-4 bg-red-50 border border-red-200 rounded-xl text-sm text-red-700"
+          >
+            Unable to sync borrower directory: {dataError}
+          </div>
+        )}
+
         <section className="bg-white border border-slate-200 rounded-xl p-4 space-y-3">
           <SearchBar
             value={searchQuery}

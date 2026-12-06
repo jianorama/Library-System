@@ -7,6 +7,7 @@ import { StatCard } from '../components/StatCard';
 import { TransactionTable } from '../components/TransactionTable';
 import { useLibrary } from '../hooks/useLibrary';
 import { useToast } from '../hooks/useToast';
+import { formatFirestoreErrorMessage } from '../services/firebase';
 import { seedSampleLibraryData } from '../services/seed';
 import {
   isTransactionOverdue,
@@ -102,7 +103,7 @@ export function Dashboard() {
       showToast({
         type: 'error',
         title: 'Failed to load sample data',
-        description: err instanceof Error ? err.message : 'Please check your permissions.',
+        description: formatFirestoreErrorMessage(err, 'Please check your permissions.'),
       });
     } finally {
       setSeeding(false);
@@ -123,7 +124,7 @@ export function Dashboard() {
       showToast({
         type: 'error',
         title: 'Return failed',
-        description: err instanceof Error ? err.message : 'Could not update transaction.',
+        description: formatFirestoreErrorMessage(err, 'Could not update transaction.'),
       });
     } finally {
       setReturningId(null);

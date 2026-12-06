@@ -9,6 +9,7 @@ import { SearchBar } from '../components/SearchBar';
 import { useLibrary } from '../hooks/useLibrary';
 import { useToast } from '../hooks/useToast';
 import { createBook, deleteBook, updateBook } from '../services/books';
+import { formatFirestoreErrorMessage } from '../services/firebase';
 import { borrowBookTransaction } from '../services/transactions';
 import { BOOK_CATEGORIES, type Book, type BookInput, type Borrower } from '../types/library';
 
@@ -115,7 +116,7 @@ export function Catalog() {
       showToast({
         type: 'error',
         title: 'Could not delete book',
-        description: err instanceof Error ? err.message : 'Please try again.',
+        description: formatFirestoreErrorMessage(err, 'Please try again.'),
       });
     } finally {
       setDeletingBusy(false);

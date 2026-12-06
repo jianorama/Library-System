@@ -1,5 +1,6 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { validateBookInput } from '../services/books';
+import { formatFirestoreErrorMessage } from '../services/firebase';
 import { BOOK_CATEGORIES, type Book, type BookInput } from '../types/library';
 
 const ADD_MORE_VALUE = '__add_more__';
@@ -75,7 +76,7 @@ export function BookForm({
         category: resolvedCategory.trim(),
       });
     } catch (err) {
-      setSubmitError(err instanceof Error ? err.message : 'Unable to save book record.');
+      setSubmitError(formatFirestoreErrorMessage(err, 'Unable to save book record.'));
     } finally {
       setSubmitting(false);
     }

@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { formatFirestoreErrorMessage } from '../services/firebase';
 import { addDaysISO, getTodayISO, validateBorrowInput } from '../services/transactions';
 import type { Book, Borrower, BorrowInput } from '../types/library';
 
@@ -63,7 +64,7 @@ export function BorrowBookForm({
       await onSubmit(selectedBook, studentBorrower, borrowDate, dueDate);
     } catch (err) {
       setSubmitError(
-        err instanceof Error ? err.message : 'Unable to record borrowing transaction.'
+        formatFirestoreErrorMessage(err, 'Unable to record borrowing transaction.')
       );
     } finally {
       setSubmitting(false);

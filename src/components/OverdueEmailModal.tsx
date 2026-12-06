@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { AlertTriangle, Mail, Send } from 'lucide-react';
 import {
   buildOverdueEmailContent,
@@ -27,6 +27,13 @@ export function OverdueEmailModal({
   const [customNote, setCustomNote] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open) {
+      setCustomNote('');
+      setError(null);
+    }
+  }, [open]);
 
   const previewSample = overdueTransactions[0]
     ? buildOverdueEmailContent(overdueTransactions[0])

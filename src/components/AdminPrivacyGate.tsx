@@ -11,6 +11,7 @@ import {
 import { useLibrary } from '../hooks/useLibrary';
 import { useToast } from '../hooks/useToast';
 import { validateStudentId } from '../services/auth';
+import { formatFirestoreErrorMessage } from '../services/firebase';
 import { BLUEPRINT_CONSTRAINTS, type UserRole } from '../types/library';
 
 export function AdminPrivacyGate() {
@@ -21,22 +22,25 @@ export function AdminPrivacyGate() {
     isActualLibrarian,
     sessionScope,
     canSwitchToAdmin,
+    canSwitchToStudent,
     setPreviewAsStudent,
     adminLockState,
     studentLockState,
     setupPrivacyPasscode,
     unlockPrivacySession,
     resetPrivacyPasscodeWithGoogle,
-    updateStudentIdentification,
-    registerStudentBorrower,
     logout,
   } = useLibrary();
   const { showToast } = useToast();
 
   const [selectedScope, setSelectedScope] = useState<UserRole>(
-    canSwitchToAdmin ? effectiveRole : 'student'
+    !canSwitchToAdmin ? 'student' : !canSwitchToStudent ? 'librarian' : effectiveRole
   );
-  const activeScope: UserRole = canSwitchToAdmin ? selectedScope : 'student';
+  const activeScope: UserRole = !canSwitchToAdmin
+    ? 'student'
+    : !canSwitchToStudent
+      ? 'librarian'
+      : selectedScope;
   const targetLockState =
     activeScope === 'librarian' ? adminLockState : studentLockState;
 
@@ -68,6 +72,7 @@ export function AdminPrivacyGate() {
   const scopeLabel = isLibrarianScope ? 'Admin' : 'Student';
   const isSetup = targetLockState === 'needs_setup' || resetMode;
   const adminBlocked = !canSwitchToAdmin;
+  const studentBlocked = !canSwitchToStudent;
 
   const populateStudentDefaults = (includeStudentId = false) => {
     setStudentId(
@@ -89,6 +94,9 @@ export function AdminPrivacyGate() {
 
   const handleSelectScope = (nextScope: UserRole) => {
     if (nextScope === 'librarian' && adminBlocked) {
+      return;
+    }
+    if (nextScope === 'student' && studentBlocked) {
       return;
     }
     setSelectedScope(nextScope);
@@ -170,19 +178,15 @@ export function AdminPrivacyGate() {
     return null;
   };
 
-  const syncStudentRegistration = async () => {
-    await updateStudentIdentification({
-      studentId,
-      name: fullName,
-    });
-    await registerStudentBorrower({
-      studentId,
-      name: fullName,
-      course,
-      email,
-      contactNumber,
-    });
-  };
+  const studentPayload = !isLibrarianScope
+    ? {
+        studentId,
+        name: fullName,
+        course,
+        email,
+        contactNumber,
+      }
+    : undefined;
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -207,10 +211,7 @@ export function AdminPrivacyGate() {
       setSubmitting(true);
       try {
         if (resetMode) {
-          await resetPrivacyPasscodeWithGoogle(password, activeScope);
-          if (!isLibrarianScope) {
-            await syncStudentRegistration();
-          }
+          await resetPrivacyPasscodeWithGoogle(password, activeScope, studentPayload);
           showToast({
             type: 'success',
             title: `${scopeLabel} password reset`,
@@ -219,22 +220,7 @@ export function AdminPrivacyGate() {
               : `Borrower profile (${studentId.trim().toUpperCase()}) synced and unlocked.`,
           });
         } else {
-          if (!isLibrarianScope) {
-            await updateStudentIdentification({
-              studentId,
-              name: fullName,
-            });
-          }
-          await setupPrivacyPasscode(password, activeScope);
-          if (!isLibrarianScope) {
-            await registerStudentBorrower({
-              studentId,
-              name: fullName,
-              course,
-              email,
-              contactNumber,
-            });
-          }
+          await setupPrivacyPasscode(password, activeScope, studentPayload);
           showToast({
             type: 'success',
             title: isLibrarianScope
@@ -250,9 +236,10 @@ export function AdminPrivacyGate() {
         setResetMode(false);
       } catch (err) {
         setError(
-          err instanceof Error
-            ? err.message
-            : `Unable to save ${scopeLabel.toLowerCase()} password.`
+          formatFirestoreErrorMessage(
+            err,
+            `Unable to save ${scopeLabel.toLowerCase()} password.`
+          )
         );
       } finally {
         setSubmitting(false);
@@ -267,27 +254,22 @@ export function AdminPrivacyGate() {
 
     setSubmitting(true);
     try {
-      const ok = await unlockPrivacySession(password, activeScope);
+      const hadBorrowerRecord = Boolean(ownBorrower);
+      const ok = await unlockPrivacySession(password, activeScope, studentPayload);
       if (!ok) {
         setError(`Incorrect ${scopeLabel} Dashboard password. Please try again.`);
       } else {
-        if (!isLibrarianScope) {
-          const hadBorrowerRecord = Boolean(ownBorrower);
-          await syncStudentRegistration();
-          if (!hadBorrowerRecord) {
-            showToast({
-              type: 'success',
-              title: 'Registered as borrower',
-              description: `${fullName.trim()} (${studentId.trim().toUpperCase()}) is now registered in the borrower directory.`,
-            });
-          }
+        if (!isLibrarianScope && !hadBorrowerRecord) {
+          showToast({
+            type: 'success',
+            title: 'Registered as borrower',
+            description: `${fullName.trim()} (${studentId.trim().toUpperCase()}) is now registered in the borrower directory.`,
+          });
         }
         setPassword('');
       }
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : 'Unable to verify password.'
-      );
+      setError(formatFirestoreErrorMessage(err, 'Unable to verify password.'));
     } finally {
       setSubmitting(false);
     }
@@ -364,13 +346,17 @@ export function AdminPrivacyGate() {
             </button>
             <button
               type="button"
+              disabled={studentBlocked}
               onClick={() => handleSelectScope('student')}
               className={`h-9 px-3 text-xs font-semibold rounded-md transition-colors inline-flex items-center justify-center gap-1.5 ${
-                activeScope === 'student'
-                  ? 'bg-maroon-800 text-white shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
+                studentBlocked
+                  ? 'text-slate-400 cursor-not-allowed opacity-60'
+                  : activeScope === 'student'
+                    ? 'bg-maroon-800 text-white shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
               }`}
             >
+              {studentBlocked && <Lock className="w-3 h-3 shrink-0" aria-hidden="true" />}
               <span>Student Dashboard</span>
             </button>
           </div>
@@ -379,6 +365,11 @@ export function AdminPrivacyGate() {
               {isActualLibrarian && sessionScope === 'student'
                 ? 'Signed in to Student Dashboard. Sign out to log in to Admin Dashboard.'
                 : 'Admin Dashboard login is unavailable for student accounts.'}
+            </p>
+          )}
+          {studentBlocked && (
+            <p className="text-xs text-slate-500 mt-2">
+              Signed in to Admin Dashboard. Sign out to log in to Student Dashboard.
             </p>
           )}
         </div>

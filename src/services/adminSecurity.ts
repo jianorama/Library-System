@@ -147,5 +147,16 @@ export async function reauthenticateUserWithGoogle(): Promise<void> {
   if (!user) {
     throw new Error('No authenticated session found.');
   }
-  await reauthenticateWithPopup(user, googleProvider);
+  try {
+    await reauthenticateWithPopup(user, googleProvider);
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error);
+    if (msg.includes('popup-closed-by-user')) {
+      throw new Error('Google verification was canceled before completing.');
+    }
+    if (msg.includes('user-mismatch')) {
+      throw new Error('Please verify using the same Google account currently signed in.');
+    }
+    throw error;
+  }
 }

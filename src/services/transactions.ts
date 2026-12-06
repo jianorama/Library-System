@@ -113,6 +113,10 @@ export function subscribeStudentTransactions(
   onError: (err: Error) => void
 ): Unsubscribe {
   const normalizedEmail = email.trim().toLowerCase();
+  if (!normalizedEmail) {
+    onData([]);
+    return () => {};
+  }
   const q = query(
     collection(db, TRANSACTIONS_COLLECTION),
     where('borrowerEmail', '==', normalizedEmail)

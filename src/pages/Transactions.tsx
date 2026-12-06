@@ -6,6 +6,7 @@ import { SearchBar } from '../components/SearchBar';
 import { TransactionTable } from '../components/TransactionTable';
 import { useLibrary } from '../hooks/useLibrary';
 import { useToast } from '../hooks/useToast';
+import { formatFirestoreErrorMessage } from '../services/firebase';
 import {
   isTransactionOverdue,
   returnBookTransaction,
@@ -20,6 +21,7 @@ export function Transactions() {
     books,
     transactions,
     dataLoading,
+    dataError,
   } = useLibrary();
   const { showToast } = useToast();
   const isLibrarian = effectiveRole === 'librarian';
@@ -85,7 +87,7 @@ export function Transactions() {
       showToast({
         type: 'error',
         title: 'Return failed',
-        description: err instanceof Error ? err.message : 'Unable to mark as returned.',
+        description: formatFirestoreErrorMessage(err, 'Unable to mark as returned.'),
       });
     } finally {
       setReturningId(null);
@@ -100,6 +102,15 @@ export function Transactions() {
       }
     >
       <div className="space-y-6">
+        {dataError && (
+          <div
+            role="alert"
+            className="p-4 bg-red-50 border border-red-200 rounded-xl text-sm text-red-700"
+          >
+            Unable to sync borrowing transactions: {dataError}
+          </div>
+        )}
+
         <section className="bg-white border border-slate-200 rounded-xl p-4 space-y-3">
           <div className="flex flex-col md:flex-row gap-3">
             <SearchBar

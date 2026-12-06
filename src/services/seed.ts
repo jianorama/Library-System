@@ -131,7 +131,7 @@ const SAMPLE_BORROWERS = [
 export async function seedSampleLibraryData(uid: string): Promise<void> {
   const today = getTodayISO();
 
-  // Phase 1: Create Books & Borrowers
+  // Phase 1: Create Books (starting with full availableCopies) & Borrowers
   const primaryBatch = writeBatch(db);
 
   const bookIds: string[] = [];
@@ -140,7 +140,8 @@ export async function seedSampleLibraryData(uid: string): Promise<void> {
     bookIds.push(bookRef.id);
     primaryBatch.set(bookRef, {
       ...book,
-      status: book.availableCopies > 0 ? 'available' : 'borrowed',
+      availableCopies: book.copies,
+      status: 'available',
       createdBy: uid,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
@@ -165,11 +166,12 @@ export async function seedSampleLibraryData(uid: string): Promise<void> {
     handleFirestoreError(error, OperationType.WRITE, 'books/borrowers (seed)');
   }
 
-  // Phase 2: Create Transactions (references existing committed books & borrowers)
+  // Phase 2: Create Transactions and atomically decrement book availableCopies
   const txBatch = writeBatch(db);
 
   // 1. Active loan (Clean Code -> Elena Reyes)
   const tx1 = doc(collection(db, 'transactions'));
+  const cleanCodeAvailable = Math.max(0, SAMPLE_BOOKS[0].copies - 1);
   txBatch.set(tx1, {
     bookId: bookIds[0],
     bookTitle: SAMPLE_BOOKS[0].title,
@@ -185,9 +187,15 @@ export async function seedSampleLibraryData(uid: string): Promise<void> {
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });
+  txBatch.update(doc(db, 'books', bookIds[0]), {
+    availableCopies: cleanCodeAvailable,
+    status: cleanCodeAvailable > 0 ? 'available' : 'borrowed',
+    updatedAt: serverTimestamp(),
+  });
 
   // 2. Overdue loan (Introduction to Algorithms -> Carlo Mendoza, 0 copies available)
   const tx2 = doc(collection(db, 'transactions'));
+  const algoAvailable = Math.max(0, SAMPLE_BOOKS[4].copies - 1);
   txBatch.set(tx2, {
     bookId: bookIds[4],
     bookTitle: SAMPLE_BOOKS[4].title,
@@ -203,9 +211,15 @@ export async function seedSampleLibraryData(uid: string): Promise<void> {
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });
+  txBatch.update(doc(db, 'books', bookIds[4]), {
+    availableCopies: algoAvailable,
+    status: algoAvailable > 0 ? 'available' : 'borrowed',
+    updatedAt: serverTimestamp(),
+  });
 
   // 3. Active loan (Database System Concepts -> Alyssa Villanueva)
   const tx3 = doc(collection(db, 'transactions'));
+  const dbAvailable = Math.max(0, SAMPLE_BOOKS[2].copies - 1);
   txBatch.set(tx3, {
     bookId: bookIds[2],
     bookTitle: SAMPLE_BOOKS[2].title,
@@ -219,6 +233,11 @@ export async function seedSampleLibraryData(uid: string): Promise<void> {
     status: 'borrowed',
     processedBy: uid,
     createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  txBatch.update(doc(db, 'books', bookIds[2]), {
+    availableCopies: dbAvailable,
+    status: dbAvailable > 0 ? 'available' : 'borrowed',
     updatedAt: serverTimestamp(),
   });
 

@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useLibrary } from '../hooks/useLibrary';
 import { useToast } from '../hooks/useToast';
+import { formatFirestoreErrorMessage } from '../services/firebase';
 import type { UserRole } from '../types/library';
 import { Modal } from './Modal';
 
@@ -37,6 +38,7 @@ export function Navbar({
     isActualLibrarian,
     sessionScope,
     canSwitchToAdmin,
+    canSwitchToStudent,
     setPreviewAsStudent,
     lockPrivacySession,
     changePrivacyPasscode,
@@ -55,7 +57,11 @@ export function Navbar({
   const [passError, setPassError] = useState<string | null>(null);
   const [savingPass, setSavingPass] = useState(false);
 
-  const activePasswordScope: UserRole = canSwitchToAdmin ? passwordScope : 'student';
+  const activePasswordScope: UserRole = !canSwitchToAdmin
+    ? 'student'
+    : !canSwitchToStudent
+      ? 'librarian'
+      : passwordScope;
   const passwordScopeLabel =
     activePasswordScope === 'librarian' ? 'Admin' : 'Student';
 
@@ -123,7 +129,7 @@ export function Navbar({
       });
     } catch (err) {
       setPassError(
-        err instanceof Error ? err.message : 'Unable to update privacy password.'
+        formatFirestoreErrorMessage(err, 'Unable to update privacy password.')
       );
     } finally {
       setSavingPass(false);
@@ -193,16 +199,20 @@ export function Navbar({
             </button>
             <button
               type="button"
+              disabled={!canSwitchToStudent}
               onClick={() => {
                 onNavigate?.();
                 setPreviewAsStudent(true);
               }}
               className={`h-8 px-2 text-xs font-semibold rounded-md transition-colors inline-flex items-center justify-center gap-1 whitespace-nowrap ${
-                effectiveRole === 'student'
-                  ? 'bg-maroon-800 text-white shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
+                !canSwitchToStudent
+                  ? 'text-slate-400 cursor-not-allowed opacity-60'
+                  : effectiveRole === 'student'
+                    ? 'bg-maroon-800 text-white shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
               }`}
             >
+              {!canSwitchToStudent && <Lock className="w-3 h-3 shrink-0" aria-hidden="true" />}
               <span>Student</span>
             </button>
           </div>
@@ -211,6 +221,11 @@ export function Navbar({
               {isActualLibrarian && sessionScope === 'student'
                 ? 'Sign out to log in to Admin Dashboard.'
                 : 'Admin login restricted to librarian accounts.'}
+            </p>
+          )}
+          {!canSwitchToStudent && (
+            <p className="text-[11px] text-slate-500 mt-1.5 px-0.5 leading-snug">
+              Sign out to log in to Student Dashboard.
             </p>
           )}
         </div>
@@ -355,7 +370,7 @@ export function Navbar({
         maxWidthClass="max-w-md"
       >
         <form onSubmit={(e) => void handleChangePassword(e)} noValidate className="space-y-4">
-          {canSwitchToAdmin && (
+          {canSwitchToAdmin && canSwitchToStudent && (
             <div className="grid grid-cols-2 gap-1.5 p-1 bg-slate-100 rounded-lg">
               <button
                 type="button"

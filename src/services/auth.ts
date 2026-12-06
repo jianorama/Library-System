@@ -31,14 +31,25 @@ export async function ensureUserProfile(user: User): Promise<UserProfile> {
     handleFirestoreError(error, OperationType.GET, userPath);
   }
 
-  if (existingSnap.exists()) {
-    const data = existingSnap.data() as UserProfile;
-    return data;
-  }
-
   const email = (user.email ?? '').trim().toLowerCase();
   const isBootstrappedAdmin =
     email === BOOTSTRAPPED_LIBRARIAN_EMAIL && user.emailVerified;
+
+  if (existingSnap.exists()) {
+    const data = existingSnap.data() as UserProfile;
+    if (isBootstrappedAdmin && data.role !== 'librarian') {
+      try {
+        await updateDoc(userRef, {
+          role: 'librarian',
+          updatedAt: serverTimestamp(),
+        });
+      } catch (error) {
+        handleFirestoreError(error, OperationType.UPDATE, userPath);
+      }
+      return { ...data, role: 'librarian' };
+    }
+    return data;
+  }
 
   const displayName = (user.displayName ?? email.split('@')[0] ?? 'Library User')
     .trim()
